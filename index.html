@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Simulasi DevSecOps + Kubernetes</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1120;
+      --panel: #121b2d;
+      --panel-soft: #172338;
+      --line: #27354b;
+      --text: #e7eefb;
+      --muted: #9aabc3;
+      --cyan: #51d6e8;
+      --green: #63dda0;
+      --yellow: #f3c969;
+      --red: #ff7c84;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background: radial-gradient(ellipse at 15% 0%, #14233a 0, var(--bg) 48%);
+    }
+    button, input { font: inherit; }
+    button {
+      border: 1px solid #3b506b;
+      border-radius: 9px;
+      padding: 9px 13px;
+      color: var(--text);
+      background: #1b2b42;
+      cursor: pointer;
+      transition: background .15s ease, transform .15s ease, border-color .15s ease;
+    }
+    button:hover:not(:disabled) { background: #263c58; border-color: var(--cyan); transform: translateY(-1px); }
+    button:disabled { opacity: .48; cursor: not-allowed; }
+    button.primary { color: #07151b; font-weight: 750; background: var(--cyan); border-color: var(--cyan); }
+    button.primary:hover:not(:disabled) { background: #86e7f2; }
+    button.danger { border-color: #78454d; background: #38252d; }
+    button.small { padding: 6px 9px; font-size: 12px; }
+    .wrap { max-width: 1260px; margin: auto; padding: 28px 22px 40px; }
+    header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; margin-bottom: 22px; }
+    h1 { margin: 5px 0 7px; font-size: clamp(25px, 4vw, 36px); letter-spacing: -.04em; }
+    h2 { margin: 0; font-size: 16px; }
+    h3 { margin: 0; font-size: 14px; }
+    p { margin: 0; }
+    .eyebrow { color: var(--cyan); text-transform: uppercase; letter-spacing: .14em; font-size: 11px; font-weight: 800; }
+    .subtitle { color: var(--muted); line-height: 1.55; max-width: 670px; font-size: 14px; }
+    .cluster-badge, .pill, .status {
+      display: inline-flex; align-items: center; gap: 7px; border-radius: 99px;
+      border: 1px solid var(--line); background: #111a2a; padding: 7px 11px;
+      color: var(--muted); white-space: nowrap; font-size: 12px;
+    }
+    .dot { width: 8px; height: 8px; background: var(--green); border-radius: 50%; box-shadow: 0 0 10px #63dda080; }
+    .grid { display: grid; gap: 15px; }
+    .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 15px; }
+    .main-grid { grid-template-columns: minmax(0, 1.6fr) minmax(320px, .9fr); align-items: start; }
+    .panel, .metric {
+      border: 1px solid var(--line); border-radius: 13px; background: linear-gradient(145deg, #152137, var(--panel) 70%);
+      box-shadow: 0 12px 30px #00000014;
+    }
+    .metric { padding: 15px 17px; }
+    .metric-label { color: var(--muted); font-size: 12px; }
+    .metric-value { font-size: 26px; font-weight: 750; margin-top: 7px; letter-spacing: -.03em; }
+    .metric-hint { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .panel { padding: 17px; margin-bottom: 15px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+    .section-note { color: var(--muted); font-size: 12px; }
+    .control-row { display: flex; align-items: center; gap: 12px; margin: 14px 0 17px; }
+    .control-row label { color: var(--muted); font-size: 12px; min-width: 100px; }
+    input[type="range"] { flex: 1; accent-color: var(--cyan); }
+    .range-value { min-width: 45px; text-align: right; color: var(--cyan); font-weight: 750; }
+    .node-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; }
+    .node {
+      padding: 13px; border: 1px solid var(--line); border-radius: 10px; background: #0f1827;
+      min-height: 132px;
+    }
+    .node-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .node-name { font-size: 13px; font-weight: 700; }
+    .node-state { color: var(--green); font-size: 10px; }
+    .resource-line { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; margin: 7px 0 4px; }
+    .bar { height: 5px; background: #26344a; border-radius: 9px; overflow: hidden; }
+    .bar span { display: block; height: 100%; width: 0; background: var(--cyan); border-radius: inherit; transition: width .25s ease; }
+    .pod-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+    .pod {
+      border: 1px solid #31546b; background: #142a39; color: #afeaf0;
+      padding: 6px 9px; border-radius: 7px; font-size: 10px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    .pod.updating { border-color: #7c6a37; background: #302a1a; color: var(--yellow); }
+    .pod.isolated, .pod.unhealthy { border-color: #75444d; background: #322129; color: var(--red); }
+    .empty { color: #6f819b; font-size: 11px; font-style: italic; }
+    .control-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pipeline { display: grid; gap: 9px; }
+    .stage {
+      display: flex; align-items: center; gap: 11px; padding: 10px 11px;
+      background: #101929; border: 1px solid var(--line); border-radius: 9px;
+    }
+    .stage-icon { width: 25px; height: 25px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; background: #1c2a3e; color: var(--muted); }
+    .stage-main { flex: 1; min-width: 0; }
+    .stage-name { font-size: 12px; font-weight: 700; }
+    .stage-detail { color: var(--muted); font-size: 10px; margin-top: 3px; }
+    .status { padding: 4px 8px; font-size: 10px; }
+    .status.pass { color: var(--green); border-color: #315947; background: #14291f; }
+    .status.fail { color: var(--red); border-color: #70434a; background: #302027; }
+    .status.wait { color: var(--yellow); border-color: #615535; background: #2b271a; }
+    .checks { display: grid; gap: 9px; margin: 13px 0; }
+    .check { display: flex; gap: 9px; align-items: flex-start; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .check input { accent-color: var(--cyan); margin: 1px 0 0; }
+    .log { max-height: 205px; overflow: auto; display: flex; flex-direction: column-reverse; gap: 8px; }
+    .log-entry { display: grid; grid-template-columns: 58px 1fr; gap: 8px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+    .log-time { color: #7185a0; font-family: ui-monospace, monospace; }
+    .log-entry strong { color: var(--text); font-weight: 650; }
+    .log-entry.warn strong { color: var(--yellow); }
+    .log-entry.error strong { color: var(--red); }
+    .log-entry.good strong { color: var(--green); }
+    .footer-note { color: #73849d; text-align: center; font-size: 11px; margin-top: 9px; }
+    @media (max-width: 850px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 560px) {
+      .wrap { padding: 21px 14px 30px; }
+      header { flex-direction: column; }
+      .node-grid { grid-template-columns: 1fr; }
+      .control-row { flex-wrap: wrap; }
+      .control-row label { min-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">Praktikum DevSecOps · Simulasi interaktif</div>
+        <h1>Orkestrasi Kubernetes</h1>
+        <p class="subtitle">Lihat bagaimana cluster menjaga desired state aplikasi lewat scheduling, autoscaling, self-healing, rollout, dan kontrol keamanan.</p>
+      </div>
+      <div class="cluster-badge"><span class="dot"></span> Cluster demo · 3 worker node</div>
+    </header>
+
+    <section class="grid metrics" aria-label="Ringkasan cluster">
+      <article class="metric"><div class="metric-label">Pod aktif</div><div class="metric-value" id="metric-pods">2</div><div class="metric-hint" id="metric-desired">desired state: 2 replika</div></article>
+      <article class="metric"><div class="metric-label">Beban simulasi</div><div class="metric-value" id="metric-load">35%</div><div class="metric-hint">pemicu Horizontal Pod Autoscaler</div></article>
+      <article class="metric"><div class="metric-label">Versi aplikasi</div><div class="metric-value" id="metric-version">v1.2.0</div><div class="metric-hint">deployment: flix-gateway</div></article>
+      <article class="metric"><div class="metric-label">Service discovery</div><div class="metric-value" id="metric-endpoints">2</div><div class="metric-hint">endpoint siap menerima trafik</div></article>
+    </section>
+
+    <div class="grid main-grid">
+      <section>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Cluster & workload scheduling</h2><p class="section-note" style="margin-top:5px">Control plane menempatkan Pod pada node dengan kapasitas tersedia.</p></div><span class="pill">namespace: <strong style="color:var(--text)">flix</strong></span></div>
+          <div class="control-row">
+            <label for="load-slider">Simulasi trafik</label>
+            <input id="load-slider" type="range" min="0" max="100" value="35">
+            <output class="range-value" id="load-output">35%</output>
+          </div>
+          <div class="node-grid" id="nodes"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><div><h2>Operasi Kubernetes</h2><p class="section-note" style="margin-top:5px">Coba gangguan dan amati rekonsiliasi desired state.</p></div></div>
+          <div class="control-buttons">
+            <button id="fail-pod" class="danger">Gagalkan satu Pod</button>
+            <button id="rollout">Rollout versi baru</button>
+            <button id="isolate" class="danger">Simulasikan ancaman</button>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><div><h2>Event cluster</h2><p class="section-note" style="margin-top:5px">Log tindakan scheduler, HPA, deployment, dan keamanan.</p></div><button id="clear-log" class="small">Bersihkan</button></div>
+          <div class="log" id="event-log" aria-live="polite"></div>
+        </article>
+      </section>
+
+      <aside>
+        <article class="panel">
+          <div class="panel-head"><div><h2>Pipeline DevSecOps</h2><p class="section-note" style="margin-top:5px">Shift-left security · build → admission → runtime</p></div></div>
+          <div class="pipeline">
+            <div class="stage"><div class="stage-icon">1</div><div class="stage-main"><div class="stage-name">Build & image scan</div><div class="stage-detail">Memeriksa kerentanan image sebelum rilis.</div></div><span class="status" id="scan-status">Siap</span></div>
+            <div class="stage"><div class="stage-icon">2</div><div class="stage-main"><div class="stage-name">Admission policy</div><div class="stage-detail">Menolak secret hard-coded dan image berisiko.</div></div><span class="status" id="policy-status">Siap</span></div>
+            <div class="stage"><div class="stage-icon">3</div><div class="stage-main"><div class="stage-name">Runtime protection</div><div class="stage-detail">NetworkPolicy, RBAC, dan isolasi Pod.</div></div><span class="status pass" id="runtime-status">Aktif</span></div>
+          </div>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="risky-image"> <span>Gunakan image berisiko (simulasi: critical CVE ditemukan)</span></label>
+            <label class="check"><input type="checkbox" id="hardcoded-secret"> <span>Secret ditulis langsung di konfigurasi (simulasi pelanggaran policy)</span></label>
+          </div>
+          <button id="build-deploy" class="primary" style="width:100%">Build & deploy aman</button>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head"><div><h2>Service discovery</h2><p class="section-note" style="margin-top:5px">Service hanya mengirim trafik ke Pod yang siap.</p></div><span class="status pass">Internal</span></div>
+          <div style="padding:12px;border:1px solid var(--line);border-radius:9px;background:#101929">
+            <div style="font:12px ui-monospace,monospace;color:var(--cyan)">flix-gateway.flix.svc</div>
+            <div id="endpoint-list" style="display:grid;gap:7px;margin-top:10px"></div>
+          </div>
+          <p class="section-note" style="line-height:1.55;margin-top:11px">Gateway mengakses video-storage dan MongoDB lewat jaringan internal; data video menggunakan Cloud Storage.</p>
+        </article>
+      </aside>
+    </div>
+    <p class="footer-note">Simulasi edukasi lokal — tidak terhubung ke cluster Kubernetes sungguhan.</p>
+  </main>
+
+  <script>
+    (() => {
+      const nodes = [
+        { id: "worker-1", cpu: 4, memory: 8 },
+        { id: "worker-2", cpu: 4, memory: 8 },
+        { id: "worker-3", cpu: 4, memory: 8 }
+      ];
+      const minReplicas = 2;
+      const maxReplicas = 6;
+      const pods = [];
+      let nextPodId = 1;
+      let version = "v1.2.0";
+      let load = 35;
+      let busy = false;
+      let scaleTimer;
+      const $ = (id) => document.getElementById(id);
+
+      function log(message, type = "") {
+        const row = document.createElement("div");
+        row.className = `log-entry ${type}`;
+        const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        const stamp = document.createElement("span");
+        stamp.className = "log-time";
+        stamp.textContent = time;
+        const text = document.createElement("span");
+        text.innerHTML = message;
+        row.append(stamp, text);
+        $("event-log").prepend(row);
+        while ($("event-log").children.length > 35) $("event-log").lastElementChild.remove();
+      }
+
+      function activePods() {
+        return pods.filter((pod) => pod.status === "Running" || pod.status === "Updating");
+      }
+
+      function schedulePod() {
+        const counts = nodes.map((node) => pods.filter((pod) => pod.node === node.id && pod.status !== "Terminating").length);
+        let candidate = -1;
+        for (let i = 0; i < nodes.length; i++) {
+          if (counts[i] < nodes[i].cpu && (candidate < 0 || counts[i] < counts[candidate])) candidate = i;
+        }
+        if (candidate < 0) {
+          log("<strong>Scheduler:</strong> kapasitas node penuh; Pod belum dapat dijadwalkan.", "warn");
+          return null;
+        }
+        const pod = { id: `gateway-${String(nextPodId++).padStart(3, "0")}`, node: nodes[candidate].id, version, status: "Running" };
+        pods.push(pod);
+        log(`<strong>Scheduler:</strong> ${pod.id} ditempatkan pada ${pod.node}.`, "good");
+        return pod;
+      }
+
+      function reconcile(target, reason) {
+        let running = activePods().length;
+        if (running < target) {
+          log(`<strong>${reason}:</strong> desired state ${target} replika; menambah ${target - running} Pod.`);
+          while (running < target) {
+            if (!schedulePod()) break;
+            running++;
+          }
+        } else if (running > target) {
+          const extras = activePods().slice(target);
+          extras.forEach((pod) => {
+            pod.status = "Terminating";
+            setTimeout(() => {
+              const index = pods.indexOf(pod);
+              if (index >= 0) pods.splice(index, 1);
+              render();
+            }, 550);
+          });
+          log(`<strong>${reason}:</strong> mengurangi ${running - target} Pod untuk mencapai ${target} replika.`);
+        }
+        render();
+      }
+
+      function desiredReplicas() {
+        return Math.max(minReplicas, Math.min(maxReplicas, Math.ceil((load || 1) / 22)));
+      }
+
+      function render() {
+        const running = activePods();
+        const target = desiredReplicas();
+        $("metric-pods").textContent = running.length;
+        $("metric-desired").textContent = `desired state: ${target} replika`;
+        $("metric-load").textContent = `${load}%`;
+        $("metric-version").textContent = version;
+        $("metric-endpoints").textContent = running.filter((pod) => pod.status === "Running").length;
+        $("load-output").textContent = `${load}%`;
+
+        $("nodes").replaceChildren(...nodes.map((node) => {
+          const assigned = pods.filter((pod) => pod.node === node.id && pod.status !== "Terminating");
+          const cpu = Math.min(100, Math.round(assigned.length / node.cpu * 100));
+          const card = document.createElement("div");
+          card.className = "node";
+          const title = document.createElement("div");
+          title.className = "node-title";
+          title.innerHTML = `<span class="node-name">${node.id}</span><span class="node-state">● Ready</span>`;
+          const cpuLine = document.createElement("div");
+          cpuLine.className = "resource-line";
+          cpuLine.innerHTML = `<span>CPU request</span><span>${assigned.length} / ${node.cpu} core</span>`;
+          const cpuBar = document.createElement("div");
+          cpuBar.className = "bar";
+          cpuBar.innerHTML = `<span style="width:${cpu}%"></span>`;
+          const memoryLine = document.createElement("div");
+          memoryLine.className = "resource-line";
+          memoryLine.innerHTML = `<span>Memori</span><span>${assigned.length} / ${node.memory} GiB</span>`;
+          const podList = document.createElement("div");
+          podList.className = "pod-list";
+          if (!assigned.length) {
+            const empty = document.createElement("span");
+            empty.className = "empty";
+            empty.textContent = "Belum ada Pod";
+            podList.append(empty);
+          } else {
+            assigned.forEach((pod) => {
+              const badge = document.createElement("span");
+              badge.className = `pod ${pod.status.toLowerCase()}`;
+              badge.textContent = `${pod.id} · ${pod.version}`;
+              badge.title = pod.status;
+              podList.append(badge);
+            });
+          }
+          card.append(title, cpuLine, cpuBar, memoryLine, podList);
+          return card;
+        }));
+
+        const endpoints = running.filter((pod) => pod.status === "Running");
+        $("endpoint-list").replaceChildren();
+        if (!endpoints.length) {
+          const empty = document.createElement("span");
+          empty.className = "empty";
+          empty.textContent = "Tidak ada endpoint siap";
+          $("endpoint-list").append(empty);
+        } else {
+          endpoints.forEach((pod) => {
+            const endpoint = document.createElement("span");
+            endpoint.className = "section-note";
+            endpoint.textContent = `● ${pod.id} → ${pod.node}`;
+            endpoint.style.color = "var(--green)";
+            $("endpoint-list").append(endpoint);
+          });
+        }
+        $("fail-pod").disabled = busy || !endpoints.length;
+        $("rollout").disabled = busy || !endpoints.length;
+        $("isolate").disabled = busy || !endpoints.length;
+      }
+
+      function runPipeline() {
+        if (busy) return;
+        busy = true;
+        $("build-deploy").disabled = true;
+        const risky = $("risky-image").checked;
+        const secret = $("hardcoded-secret").checked;
+        const scan = $("scan-status");
+        const policy = $("policy-status");
+        scan.className = "status wait";
+        scan.textContent = "Memindai";
+        policy.className = "status";
+        policy.textContent = "Menunggu";
+        log("<strong>CI/CD:</strong> build image dimulai; image scanner sedang memeriksa artefak.");
+        setTimeout(() => {
+          if (risky) {
+            scan.className = "status fail";
+            scan.textContent = "Gagal";
+            policy.className = "status fail";
+            policy.textContent = "Diblokir";
+            log("<strong>Image scan:</strong> ditemukan critical CVE. Admission menolak deployment.", "error");
+            finishPipeline();
+            return;
+          }
+          scan.className = "status pass";
+          scan.textContent = "Lulus";
+          log("<strong>Image scan:</strong> tidak ditemukan kerentanan kritis.", "good");
+          setTimeout(() => {
+            if (secret) {
+              policy.className = "status fail";
+              policy.textContent = "Diblokir";
+              log("<strong>Admission policy:</strong> secret hard-coded terdeteksi; deployment ditolak.", "error");
+              finishPipeline();
+              return;
+            }
+            policy.className = "status pass";
+            policy.textContent = "Lulus";
+            log("<strong>Admission policy:</strong> konfigurasi lolos; image minimal dan secret eksternal tervalidasi.", "good");
+            version = version === "v1.2.0" ? "v1.3.0" : "v1.2.0";
+            pods.forEach((pod) => {
+              if (pod.status === "Running") pod.version = version;
+            });
+            log(`<strong>Deployment:</strong> ${version} berhasil dirilis ke cluster.`, "good");
+            finishPipeline();
+          }, 600);
+        }, 700);
+      }
+
+      function finishPipeline() {
+        busy = false;
+        $("build-deploy").disabled = false;
+        render();
+      }
+
+      $("load-slider").addEventListener("input", (event) => {
+        load = Number(event.target.value);
+        render();
+        clearTimeout(scaleTimer);
+        scaleTimer = setTimeout(() => reconcile(desiredReplicas(), "HPA"), 180);
+      });
+
+      $("fail-pod").addEventListener("click", () => {
+        const pod = activePods().find((item) => item.status === "Running");
+        if (!pod) return;
+        pod.status = "Unhealthy";
+        log(`<strong>Liveness probe:</strong> ${pod.id} tidak sehat; endpoint dikeluarkan dari Service.`, "warn");
+        render();
+        setTimeout(() => {
+          const index = pods.indexOf(pod);
+          if (index >= 0) pods.splice(index, 1);
+          log("<strong>Self-healing:</strong> Pod tidak sehat dihapus; controller membuat replika pengganti.", "good");
+          reconcile(desiredReplicas(), "ReplicaSet");
+        }, 900);
+      });
+
+      $("rollout").addEventListener("click", () => {
+        if (busy) return;
+        busy = true;
+        const nextVersion = version === "v1.2.0" ? "v1.3.0" : "v1.2.0";
+        const targets = activePods().filter((pod) => pod.status === "Running");
+        log(`<strong>Rolling update:</strong> memulai rollout bertahap ke ${nextVersion}.`);
+        let index = 0;
+        const updateNext = () => {
+          if (index >= targets.length) {
+            version = nextVersion;
+            busy = false;
+            log(`<strong>Rolling update:</strong> semua Pod berhasil menjalankan ${version}; Service tetap tersedia.`, "good");
+            render();
+            return;
+          }
+          const pod = targets[index++];
+          pod.status = "Updating";
+          render();
+          setTimeout(() => {
+            pod.version = nextVersion;
+            pod.status = "Running";
+            render();
+            updateNext();
+          }, 450);
+        };
+        updateNext();
+      });
+
+      $("isolate").addEventListener("click", () => {
+        const pod = activePods().find((item) => item.status === "Running");
+        if (!pod) return;
+        pod.status = "Isolated";
+        $("runtime-status").className = "status wait";
+        $("runtime-status").textContent = "Isolasi";
+        log(`<strong>Runtime alert:</strong> anomali terdeteksi pada ${pod.id}; NetworkPolicy mengisolasi Pod dari trafik.`, "warn");
+        render();
+        setTimeout(() => {
+          const index = pods.indexOf(pod);
+          if (index >= 0) pods.splice(index, 1);
+          log("<strong>Remediasi:</strong> Pod terisolasi diganti; replika sehat kembali melayani trafik.", "good");
+          reconcile(desiredReplicas(), "ReplicaSet");
+          $("runtime-status").className = "status pass";
+          $("runtime-status").textContent = "Aktif";
+        }, 1000);
+      });
+
+      $("build-deploy").addEventListener("click", runPipeline);
+      $("clear-log").addEventListener("click", () => $("event-log").replaceChildren());
+      for (let i = 0; i < minReplicas; i++) schedulePod();
+      log("<strong>Cluster:</strong> control plane siap; Service dan dua replika flix-gateway aktif.", "good");
+      render();
+    })();
+  </script>
+</body>
+</html>
